@@ -49,8 +49,6 @@
 
 下载和解压都在项目目录内完成，不需要管理员权限，也不会修改系统 PATH。Linux、macOS、Windows 都支持 x64 和 arm64。
 
-32 位 Windows 等没有 Node.js 24 官方安装包的平台无法自动下载，会提示手动安装 Node.js 20 或更高版本。
-
 一旦项目内安装了 Node.js 24，后续部署脚本、生成的 Minecraft/Agent 启动脚本和 assets 更新脚本都会继续使用这个运行时，Agent（`mc-connect`）也会使用同一个 Node.js。
 
 自动下载需要访问 `nodejs.org`。如果网络不可用或下载失败，可以手动安装 Node.js 20 或更高版本；具体方法见下一节。
