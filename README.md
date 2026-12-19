@@ -6,7 +6,22 @@
 
 部署时会跳过体积较大的 `.minecraft/assets` 游戏素材，以加快安装。程序会生成独立的 `update-assets` 脚本，用于补全声音、语言文件等素材，以后也可以单独用它更新素材。不运行这个脚本也能启动游戏，但只有英文且没有声音。
 
+## 直接下载 Windows 运行包
+
+[GitHub Releases](https://github.com/MineAgent/easy-deploy/releases) 中提供由 GitHub Actions 自动打包的 Windows x64 运行目录：
+
+- 文件名：`MineAgent-26.2-Windows-x64.zip`
+- 已包含下载并配置好的 Minecraft 26.2、Fabric、模组和启动脚本
+- 已包含 Node.js 24、Java 25、Lua 运行时，解压后不需要重新运行部署脚本
+- 不包含 `.minecraft/assets` 游戏素材；不补全也能启动，但只有英文且没有声音。需要声音和其他语言时，解压后运行 `update-assets.cmd`
+- Release 说明和压缩包内的 `VERSIONS.md` 会列出各组件的版本
+- 解压后直接双击 `start-minecraft.cmd`，进入世界后再双击 `start-mc-connect.cmd`
+
+运行包不包含游戏存档和 Agent 设置/API Key。目前只提供 Windows x64 的运行包，其他系统请按下面的源码部署步骤操作。
+
 ## 快速开始
+
+下面是从源码开始部署的方式；Windows 用户也可以直接使用上面的 Release 运行包。
 
 1. 把 `deploy.js`、三个平台部署脚本和本说明放进同一个普通文件夹。
 2. 运行当前平台的部署脚本：
@@ -650,6 +665,21 @@ chmod +x macos-deploy.command start-minecraft.command start-mc-connect.command u
 - Agent 只应在本机使用。不要把 `3420`、`3423` 端口暴露到公网，也不要将 `data/mc-connect/` 目录发给其他人。
 - 所有由部署程序生成的文件都在 `deploy.js` 所在目录内，不会安装到系统 PATH，也不会修改系统环境变量。
 - 下载游戏、模组和运行时需要遵守 Minecraft、Fabric、各模组及运行时的许可与使用条款。
+
+---
+
+## 维护者：生成 Windows 运行包
+
+Windows 运行包由 [`.github/workflows/windows-release.yml`](.github/workflows/windows-release.yml) 生成，不会在普通提交时自动发布。
+
+1. 打开仓库的 **Actions** 页面，选择 **Build Windows Release**。
+2. 点击 **Run workflow**。
+3. 可以选择填写 Release 版本/tag，例如 `v1.0.0`。留空时会按 UTC 日期和本次运行编号生成新的 tag。
+4. 工作流会部署 MineAgent，然后创建一个新的 GitHub Release，并上传 `MineAgent-26.2-Windows-x64.zip`。
+
+工作流在 `windows-latest` 上运行，并在部署时设置 `MINEAGENT_FORCE_LOCAL_RUNTIMES=1`，因此压缩包会包含项目内的 Node.js 24、Java 25 和 Lua，而不是依赖 GitHub runner 预装的版本。工作流不会下载或打包 `.minecraft/assets`，需要游戏素材的用户在解压后运行 `update-assets.cmd`。
+
+如果填入的 tag 已存在，工作流会在构建前失败，避免覆盖旧 Release；重新运行一次并使用新的版本号即可。Release 说明和包内 `VERSIONS.md` 会包含 Minecraft、Fabric Loader、Fabric API、各 MineAgent 模组、Baritone、Node.js、Java、Lua 的版本。
 
 ---
 

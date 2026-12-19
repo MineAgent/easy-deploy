@@ -23,6 +23,7 @@ if not exist "%LOCAL_NODE%" goto :check_system
 if not errorlevel 1 goto :use_local
 
 :check_system
+if defined MINEAGENT_FORCE_LOCAL_RUNTIMES goto :download
 set "SYS_NODE="
 for /f "delims=" %%P in ('where node 2^>nul') do if not defined SYS_NODE set "SYS_NODE=%%P"
 if not defined SYS_NODE goto :download

@@ -4,6 +4,7 @@ mc-connect/
 runtime/
 data/
 temp/
+dist/
 .mineagent-state.json
 start-minecraft.*
 start-mc-connect.*

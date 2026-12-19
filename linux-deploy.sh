@@ -18,11 +18,12 @@ fi
 
 SELECTED_NODE=""
 NODE_SOURCE=""
+FORCE_LOCAL="${MINEAGENT_FORCE_LOCAL_RUNTIMES:-}"
 
 if [ -x "$NODE_BIN" ] && node_ok "$NODE_BIN"; then
   SELECTED_NODE="$NODE_BIN"
   NODE_SOURCE="项目内 runtime/node-24"
-elif command -v node >/dev/null 2>&1 && node_ok node; then
+elif [ -z "$FORCE_LOCAL" ] && command -v node >/dev/null 2>&1 && node_ok node; then
   SELECTED_NODE=$(command -v node)
   NODE_SOURCE="系统 PATH"
 else

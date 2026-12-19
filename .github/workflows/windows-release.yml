@@ -1,0 +1,263 @@
+name: Build Windows Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version/tag (optional, e.g. v1.0.0). Leave empty to auto-generate.'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Determine release version
+        id: version
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = "$env:INPUT_VERSION".Trim()
+          if (-not $version) {
+            $version = 'v' + (Get-Date).ToUniversalTime().ToString('yyyy.MM.dd') + '-${{ github.run_number }}'
+          }
+          if ($version -notmatch '^v') {
+            $version = "v$version"
+          }
+          if ($version -notmatch '^v[A-Za-z0-9][A-Za-z0-9._-]*$') {
+            throw "Invalid release version/tag: $version"
+          }
+          $existing = git ls-remote --tags origin "refs/tags/$version"
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Could not check the remote tags.'
+          }
+          if ($existing) {
+            throw "Tag $version already exists. Use a different version."
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Release version: $version"
+
+      - name: Deploy MineAgent without Minecraft assets
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MINEAGENT_FORCE_LOCAL_RUNTIMES: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\windows-deploy.cmd
+          if ($LASTEXITCODE -ne 0) {
+            throw "Minecraft deployment failed with exit code $LASTEXITCODE."
+          }
+          $required = @(
+            'runtime\node-24\node.exe',
+            'runtime\jre-25\bin\java.exe',
+            'runtime\lua\lua.exe',
+            'mc-connect\src\server\main.js',
+            'start-minecraft.cmd',
+            'start-mc-connect.cmd',
+            'update-assets.cmd'
+          )
+          foreach ($item in $required) {
+            if (-not (Test-Path -LiteralPath $item)) {
+              throw "Missing $item after deployment."
+            }
+          }
+
+          if (Test-Path -LiteralPath '.minecraft\assets') {
+            throw 'Minecraft assets must not be present in the release build.'
+          }
+          Write-Host 'Deployment complete. Minecraft assets are intentionally excluded.'
+
+      - name: Package Windows ready-to-run directory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $workspace = $env:GITHUB_WORKSPACE
+          $dist = Join-Path $workspace 'dist'
+          $stageName = 'MineAgent-26.2-Windows-x64'
+          $stage = Join-Path $dist $stageName
+
+          $state = Get-Content -LiteralPath (Join-Path $workspace '.mineagent-state.json') -Raw -Encoding utf8 | ConvertFrom-Json
+          $nodeVersion = (& (Join-Path $workspace 'runtime\node-24\node.exe') -v).Trim()
+
+          $labels = @{
+            'httpdprovider' = 'MGHttpdProvider'
+            'mcctl' = 'mcctl'
+            'cmdcraft' = 'cmdCraft'
+            'killaura' = 'KillAura'
+            'events' = 'MC Event Reporter'
+            'baritone-connector' = 'MGBaritoneConnector'
+            'noautopause' = 'NoAutoPause'
+            'baritone-crash-guard' = 'MGBaritoneCrashGuard'
+            'advanced-info-fetch' = 'AdvancedInfoFetcher'
+            'fabric-api' = 'Fabric API'
+            'baritone' = 'Baritone'
+          }
+          $order = @(
+            'httpdprovider',
+            'mcctl',
+            'cmdcraft',
+            'killaura',
+            'events',
+            'baritone-connector',
+            'noautopause',
+            'baritone-crash-guard',
+            'advanced-info-fetch',
+            'fabric-api',
+            'baritone'
+          )
+          $modReleases = @{}
+          foreach ($property in $state.mods.PSObject.Properties) {
+            $modReleases[$property.Name] = $property.Value.release
+          }
+
+          $components = New-Object System.Collections.Generic.List[string]
+          $components.Add("- Minecraft: $($state.minecraft.version)")
+          $components.Add("- Fabric Loader: $($state.minecraft.fabricLoader)")
+          $components.Add("- Node.js: $nodeVersion")
+          $components.Add("- Java: $($state.java.version)")
+          $components.Add("- Lua: $($state.lua.version)")
+          $seen = @{}
+          foreach ($key in $order) {
+            if ($modReleases.ContainsKey($key)) {
+              $label = $labels[$key]
+              $components.Add("- ${label}: $($modReleases[$key])")
+              $seen[$key] = $true
+            }
+          }
+          foreach ($key in ($modReleases.Keys | Sort-Object)) {
+            if (-not $seen.ContainsKey($key)) {
+              $components.Add("- ${key}: $($modReleases[$key])")
+            }
+          }
+
+          if (Test-Path -LiteralPath $dist) {
+            Remove-Item -LiteralPath $dist -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+
+          $items = @(
+            'deploy.js',
+            'windows-deploy.cmd',
+            'macos-deploy.command',
+            'linux-deploy.sh',
+            'README.md',
+            'LICENSE',
+            'start-minecraft.cmd',
+            'start-mc-connect.cmd',
+            'update-assets.cmd',
+            '.mineagent-state.json',
+            '.minecraft',
+            'mc-connect',
+            'runtime'
+          )
+          foreach ($item in $items) {
+            Copy-Item -LiteralPath (Join-Path $workspace $item) -Destination $stage -Recurse -Force
+          }
+
+          $stagedAssets = Join-Path $stage '.minecraft\assets'
+          if (Test-Path -LiteralPath $stagedAssets) {
+            Remove-Item -LiteralPath $stagedAssets -Recurse -Force
+          }
+          if (Test-Path -LiteralPath $stagedAssets) {
+            throw 'Minecraft assets were found in the package staging directory.'
+          }
+
+          $buildTime = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss') + ' UTC'
+          $versions = New-Object System.Collections.Generic.List[string]
+          $versions.Add('# MineAgent 26.2 Windows 运行包组件版本')
+          $versions.Add('')
+          $versions.Add("构建时间：$buildTime")
+          $versions.Add("构建提交：$env:GITHUB_SHA")
+          $versions.Add('')
+          $versions.Add('## 组件版本')
+          $versions.Add('')
+          foreach ($line in $components) {
+            $versions.Add($line)
+          }
+          $versions.Add('')
+          Set-Content -LiteralPath (Join-Path $stage 'VERSIONS.md') -Value ($versions -join "`n") -Encoding utf8
+
+          $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+          if (-not (Test-Path -LiteralPath $sevenZip)) {
+            throw '7-Zip was not found on the runner.'
+          }
+          $zipName = 'MineAgent-26.2-Windows-x64.zip'
+          $zipPath = Join-Path $dist $zipName
+          Push-Location $dist
+          try {
+            & $sevenZip a -tzip -mx=5 -y $zipPath $stageName | Out-Host
+            if ($LASTEXITCODE -ne 0) {
+              throw "7-Zip failed with exit code $LASTEXITCODE."
+            }
+          } finally {
+            Pop-Location
+          }
+
+          $zipFile = Get-Item -LiteralPath $zipPath
+          $sha256 = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sizeMB = [math]::Round($zipFile.Length / 1MB, 1)
+
+          $notes = New-Object System.Collections.Generic.List[string]
+          $notes.Add('# MineAgent 26.2 Windows 运行包')
+          $notes.Add('')
+          $notes.Add('这是由 GitHub Actions 构建的 Windows x64 运行目录。压缩包内已经包含 Minecraft 26.2、Fabric、模组和 Node.js、Java 和 Lua 运行时，解压后可以直接启动。')
+          $notes.Add('')
+          $notes.Add('压缩包不包含 Minecraft 游戏素材（.minecraft/assets）。不补全素材也能启动游戏，但只有英文且没有声音；需要声音和其他语言时，请先运行 update-assets.cmd。')
+          $notes.Add('')
+          $notes.Add('## 使用方法')
+          $notes.Add('')
+          $notes.Add('1. 下载并解压 MineAgent-26.2-Windows-x64.zip。')
+          $notes.Add('2. （可选）需要声音和其他语言时，双击 update-assets.cmd。这一步需要联网下载素材；不运行也可以启动游戏。')
+          $notes.Add('3. 双击 start-minecraft.cmd，等待主菜单出现，然后进入一个世界。')
+          $notes.Add('4. 双击 start-mc-connect.cmd，再用浏览器打开 http://127.0.0.1:3423。')
+          $notes.Add('')
+          $notes.Add('压缩包不包含游戏存档和 Agent 设置/API Key。')
+          $notes.Add('')
+          $notes.Add('## 组件版本')
+          $notes.Add('')
+          foreach ($line in $components) {
+            $notes.Add($line)
+          }
+          $notes.Add('')
+          $notes.Add('## 文件')
+          $notes.Add('')
+          $notes.Add("- 文件：$zipName")
+          $notes.Add("- 大小：$sizeMB MB")
+          $notes.Add("- SHA-256：$sha256")
+          $notes.Add("- 构建提交：$env:GITHUB_SHA")
+          $notes.Add("- 构建时间：$buildTime")
+          $notes.Add('')
+          Set-Content -LiteralPath (Join-Path $dist 'release-notes.md') -Value ($notes -join "`n") -Encoding utf8
+
+          Write-Host "Release package: $zipPath ($sizeMB MB)"
+          Write-Host "SHA-256: $sha256"
+
+      - name: Create a new GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Get-ChildItem -LiteralPath 'dist' -Filter '*.zip' | Select-Object -First 1
+          if (-not $zip) {
+            throw 'Release zip was not found.'
+          }
+          gh release create $env:RELEASE_VERSION $zip.FullName `
+            --title "MineAgent 26.2 Windows 运行包 $env:RELEASE_VERSION" `
+            --notes-file 'dist\release-notes.md' `
+            --target "${{ github.sha }}"
+          if ($LASTEXITCODE -ne 0) {
+            throw "gh release create failed with exit code $LASTEXITCODE."
+          }

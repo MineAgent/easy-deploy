@@ -1298,8 +1298,9 @@ function bundledLuaPath() {
 }
 
 function resolveLua({ quiet = false } = {}) {
+  const forceLocal = Boolean(process.env.MINEAGENT_FORCE_LOCAL_RUNTIMES);
   const explicit = process.env.MINEAGENT_MC_LUA;
-  if (explicit) {
+  if (!forceLocal && explicit) {
     const version = readLuaVersion(explicit);
     if (version && LUA_ACCEPTED.has(version.majorMinor)) {
       return { ...version, exe: explicit, source: 'MINEAGENT_MC_LUA' };
@@ -1315,10 +1316,12 @@ function resolveLua({ quiet = false } = {}) {
     }
   }
 
-  for (const exe of pathCandidates(['lua', 'lua54', 'lua5.4', 'lua51', 'lua5.1', 'lua55', 'lua5.5'])) {
-    const version = readLuaVersion(exe);
-    if (version && LUA_ACCEPTED.has(version.majorMinor)) {
-      return { ...version, exe, source: '系统 Lua' };
+  if (!forceLocal) {
+    for (const exe of pathCandidates(['lua', 'lua54', 'lua5.4', 'lua51', 'lua5.1', 'lua55', 'lua5.5'])) {
+      const version = readLuaVersion(exe);
+      if (version && LUA_ACCEPTED.has(version.majorMinor)) {
+        return { ...version, exe, source: '系统 Lua' };
+      }
     }
   }
   return null;
@@ -1435,6 +1438,7 @@ function bundledJavaPath() {
 }
 
 function resolveJava(requiredMajor) {
+  const forceLocal = Boolean(process.env.MINEAGENT_FORCE_LOCAL_RUNTIMES);
   const candidates = [];
   const add = (exe, source) => {
     if (!exe) return;
@@ -1444,8 +1448,10 @@ function resolveJava(requiredMajor) {
     }
   };
   add(bundledJavaPath(), '项目内 runtime/jre-25');
-  if (process.env.JAVA_HOME) add(javaExecutableIn(process.env.JAVA_HOME), 'JAVA_HOME');
-  for (const exe of pathCandidates(['java'])) add(exe, 'PATH');
+  if (!forceLocal) {
+    if (process.env.JAVA_HOME) add(javaExecutableIn(process.env.JAVA_HOME), 'JAVA_HOME');
+    for (const exe of pathCandidates(['java'])) add(exe, 'PATH');
+  }
 
   for (const candidate of candidates) {
     if (!existsSync(candidate.exe)) continue;
