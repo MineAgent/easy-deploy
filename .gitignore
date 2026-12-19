@@ -1,0 +1,15 @@
+# Downloaded and generated runtime files
+.minecraft/
+mc-connect/
+runtime/
+data/
+temp/
+.mineagent-state.json
+start-minecraft.*
+start-mc-connect.*
+update-assets.*
+
+# Local system files
+.DS_Store
+Thumbs.db
+*.log
