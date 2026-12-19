@@ -71,7 +71,8 @@ set "NODE_URL=https://nodejs.org/dist/v%NODE_VERSION%/%NODE_FILE%"
 set "NODE_ARCHIVE=%WORK%\%NODE_FILE%"
 set "NODE_EXTRACT=%WORK%\extract"
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing -Uri $env:NODE_URL -OutFile $env:NODE_ARCHIVE; $actual=(Get-FileHash -Algorithm SHA256 -LiteralPath $env:NODE_ARCHIVE).Hash.ToLowerInvariant(); if ($actual -ne $env:NODE_SHA256.ToLowerInvariant()) { throw 'SHA-256 mismatch' }; New-Item -ItemType Directory -Force -Path $env:NODE_EXTRACT | Out-Null; Expand-Archive -LiteralPath $env:NODE_ARCHIVE -DestinationPath $env:NODE_EXTRACT -Force } catch { Write-Error $_; exit 1 }"
+rem Use .NET SHA-256 because Get-FileHash can be unavailable when Windows PowerShell inherits PowerShell 7's PSModulePath.
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing -Uri $env:NODE_URL -OutFile $env:NODE_ARCHIVE; $sha=[Security.Cryptography.SHA256]::Create(); $fs=[IO.File]::OpenRead($env:NODE_ARCHIVE); try { $actual=([BitConverter]::ToString($sha.ComputeHash($fs))).Replace('-','').ToLowerInvariant() } finally { $fs.Dispose(); $sha.Dispose() }; if ($actual -ne $env:NODE_SHA256.ToLowerInvariant()) { throw 'SHA-256 mismatch' }; New-Item -ItemType Directory -Force -Path $env:NODE_EXTRACT | Out-Null; Expand-Archive -LiteralPath $env:NODE_ARCHIVE -DestinationPath $env:NODE_EXTRACT -Force } catch { Write-Error $_; exit 1 }"
 if errorlevel 1 goto :fail
 
 set "STAGED_DIR=%NODE_EXTRACT%\node-v%NODE_VERSION%-win-%NODE_ARCH%"
