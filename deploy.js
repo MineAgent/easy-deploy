@@ -48,7 +48,8 @@ const FABRIC_MAVEN = 'https://maven.fabricmc.net';
 const MOJANG_MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 const JAVA_ALL = 'https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json';
 const BARITONE_URL = 'https://github.com/cabaletta/baritone/releases/download/v1.19.0/baritone-api-fabric-1.19.0.jar';
-const SOURCE_ZIP_URL = 'https://github.com/MineAgent/standalone-mc-connect/archive/refs/heads/main.zip';
+const AGENT_SOURCE_REPO = 'MineAgent/standalone-mc-connect';
+const AGENT_SOURCE_BRANCH = 'main';
 const LUA_RELEASE_BASE = 'https://github.com/dyne/luabinaries/releases/download/54f813a';
 
 const PLAYER_NAME = 'MineAgent';
@@ -1196,13 +1197,27 @@ async function applyMods(state, prepared) {
   return installed;
 }
 
+async function resolveAgentSourceCommit() {
+  const info = await fetchJsonAny(
+    [`${GITHUB_API}/repos/${AGENT_SOURCE_REPO}/commits/${AGENT_SOURCE_BRANCH}`],
+    { github: true, timeoutMs: 60000, tries: 3 },
+  );
+  const sha = typeof info?.sha === 'string' ? info.sha.toLowerCase() : '';
+  if (!/^[0-9a-f]{40}$/.test(sha)) {
+    throw new Error('无法解析 standalone-mc-connect 的 Git 提交哈希');
+  }
+  return sha;
+}
+
 async function installAgentSource(state) {
   step('standalone-mc-connect 源码');
   await ensureDir(TEMP_ROOT);
   const archive = path.join(TEMP_ROOT, `standalone-${randomToken()}.zip`);
   let stageDir = null;
   try {
-    const result = await downloadFile([SOURCE_ZIP_URL], archive, {
+    const commit = await resolveAgentSourceCommit();
+    const sourceZipUrl = `https://github.com/${AGENT_SOURCE_REPO}/archive/${commit}.zip`;
+    const result = await downloadFile([sourceZipUrl], archive, {
       timeoutMs: 600000,
       tries: 3,
       label: 'standalone-mc-connect 源码包',
@@ -1214,7 +1229,7 @@ async function installAgentSource(state) {
       (await exists(path.join(AGENT_DIR, 'src', 'server', 'main.js')));
     if (alreadyCurrent) {
       info('源码已是最新，保持现有 mc-connect/。');
-      return { sha256: sourceSha256, changed: false };
+      return { commit, sha256: sourceSha256, changed: false };
     }
 
     const zipData = await fsp.readFile(archive);
@@ -1246,7 +1261,7 @@ async function installAgentSource(state) {
     }
     if (movedOld) await fsp.rm(backup, { recursive: true, force: true });
     info('源码已更新到 mc-connect/（压缩包已删除）。');
-    return { sha256: sourceSha256, changed: true };
+    return { commit, sha256: sourceSha256, changed: true };
   } finally {
     await fsp.rm(archive, { force: true }).catch(() => {});
     if (stageDir) await fsp.rm(stageDir, { recursive: true, force: true }).catch(() => {});
@@ -1951,6 +1966,7 @@ async function deploy() {
     step('部署完成');
     info(`Minecraft：${MC_DIR}`);
     info(`Agent 源码：${AGENT_DIR}`);
+    info(`Agent 源码提交：${source.commit}`);
     info(`Node.js：${process.version}（${process.execPath}）`);
     info(`Java：${java.version}（${java.source}）`);
     info(`Lua：${lua.version}（${lua.source}）`);
@@ -2058,5 +2074,6 @@ module.exports = {
   rulesAllow,
   resolveLua,
   resolveJava,
+  resolveAgentSourceCommit,
   readJarModId,
 };

@@ -14,7 +14,7 @@
 - 已包含下载并配置好的 Minecraft 26.2、Fabric、模组和启动脚本
 - 已包含 Node.js 24、Java 25、Lua 运行时，解压后不需要重新运行部署脚本
 - 不包含 `.minecraft/assets` 游戏素材；不补全也能启动，但只有英文且没有声音。需要声音和其他语言时，解压后运行 `update-assets.cmd`
-- Release 说明和压缩包内的 `VERSIONS.md` 会列出各组件的版本
+- Release 说明和压缩包内的 `VERSIONS.md` 会列出各组件的版本，以及 standalone-mc-connect 的 Git 提交哈希
 - 解压后直接双击 `start-minecraft.cmd`，进入世界后再双击 `start-mc-connect.cmd`
 
 运行包不包含游戏存档和 Agent 设置/API Key。目前只提供 Windows x64 的运行包，其他系统请按下面的源码部署步骤操作。
@@ -268,6 +268,7 @@ Windows 也可以直接双击 `windows-deploy.cmd`；macOS 可以直接双击 `m
 部署完成
 Minecraft：...
 Agent 源码：...
+Agent 源码提交：...
 Node.js：v24.24.0（.../runtime/node-24/bin/node）
 Java：...
 Lua：...
@@ -410,7 +411,7 @@ Minecraft 的游戏内 HTTP 接口默认使用 `127.0.0.1:3420`，Agent 会自�
 - Fabric Loader 和 Fabric API；
 - 各 MineAgent 模组的最新正式 Release；
 - Baritone（固定 `v1.19.0`）；
-- standalone-mc-connect 源码；
+- standalone-mc-connect 源码（使用 main 分支最新提交，并记录其 Git 提交哈希）；
 - 启动脚本（包括 `update-assets`）和状态文件。
 
 部署本身仍然会跳过 `.minecraft/assets`。已经下载过的素材会保留；如果需要补全或更新素材，部署完成后再运行 `update-assets` 脚本。
@@ -450,7 +451,7 @@ Minecraft 的游戏内 HTTP 接口默认使用 `127.0.0.1:3420`，Agent 会自�
 | `runtime/lua/` | 自动准备的 Lua |
 | `data/mc-connect/` | Agent 的设置、会话和图片 |
 | `temp/` | 下载、Agent、Minecraft 的临时文件 |
-| `.mineagent-state.json` | 部署状态记录 |
+| `.mineagent-state.json` | 部署状态记录（含模组版本和 standalone-mc-connect 的 Git 提交） |
 | `README.md` | 本说明文档 |
 
 需要备份时，关闭游戏和 Agent 后复制：
@@ -679,7 +680,7 @@ Windows 运行包由 [`.github/workflows/windows-release.yml`](.github/workflows
 
 工作流在 `windows-latest` 上运行，并在部署时设置 `MINEAGENT_FORCE_LOCAL_RUNTIMES=1`，因此压缩包会包含项目内的 Node.js 24、Java 25 和 Lua，而不是依赖 GitHub runner 预装的版本。工作流不会下载或打包 `.minecraft/assets`，需要游戏素材的用户在解压后运行 `update-assets.cmd`。
 
-如果填入的 tag 已存在，工作流会在构建前失败，避免覆盖旧 Release；重新运行一次并使用新的版本号即可。Release 说明和包内 `VERSIONS.md` 会包含 Minecraft、Fabric Loader、Fabric API、各 MineAgent 模组、Baritone、Node.js、Java、Lua 的版本。
+如果填入的 tag 已存在，工作流会在构建前失败，避免覆盖旧 Release；重新运行一次并使用新的版本号即可。Release 说明和包内 `VERSIONS.md` 会包含 Minecraft、Fabric Loader、Fabric API、各 MineAgent 模组、Baritone、Node.js、Java、Lua 的版本，以及 standalone-mc-connect 的 Git 提交哈希。
 
 ---
 

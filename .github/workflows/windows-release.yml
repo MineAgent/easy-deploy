@@ -120,6 +120,10 @@ jobs:
           foreach ($property in $state.mods.PSObject.Properties) {
             $modReleases[$property.Name] = $property.Value.release
           }
+          $sourceCommit = $state.source.commit
+          if ($sourceCommit -notmatch '^[0-9a-f]{40}$') {
+            throw 'standalone-mc-connect Git commit is missing from the deployment state.'
+          }
 
           $components = New-Object System.Collections.Generic.List[string]
           $components.Add("- Minecraft: $($state.minecraft.version)")
@@ -127,6 +131,7 @@ jobs:
           $components.Add("- Node.js: $nodeVersion")
           $components.Add("- Java: $($state.java.version)")
           $components.Add("- Lua: $($state.lua.version)")
+          $components.Add("- standalone-mc-connect: $sourceCommit")
           $seen = @{}
           foreach ($key in $order) {
             if ($modReleases.ContainsKey($key)) {
